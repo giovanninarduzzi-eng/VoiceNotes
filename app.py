@@ -4,13 +4,16 @@ from tkinter import ttk, messagebox, scrolledtext
 import threading
 import subprocess
 import urllib.parse
+import webbrowser
+import platform
+import os
 from datetime import datetime
 from pathlib import Path
 
 RECORDINGS_DIR = Path.home() / "VoiceNotes" / "recordings"
 RECORDINGS_DIR.mkdir(parents=True, exist_ok=True)
 
-VENV_PYTHON = str(Path.home() / "whisper-env" / "bin" / "python")
+IS_WINDOWS = platform.system() == "Windows"
 
 
 class VoiceNotesApp:
@@ -148,9 +151,14 @@ class VoiceNotesApp:
         timestamp = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
         self.current_audio = RECORDINGS_DIR / f"{timestamp}.wav"
         self.status_var.set("Registrazione in corso...")
-        self.recording_process = subprocess.Popen(
-            ["sox", "-d", "-r", "16000", "-c", "1", str(self.current_audio)]
-        )
+        if IS_WINDOWS:
+            self.recording_process = subprocess.Popen(
+                ["sox", "-t", "waveaudio", "default", "-r", "16000", "-c", "1", str(self.current_audio)]
+            )
+        else:
+            self.recording_process = subprocess.Popen(
+                ["sox", "-d", "-r", "16000", "-c", "1", str(self.current_audio)]
+            )
 
     def _stop_recording(self):
         self.is_recording = False
@@ -237,14 +245,18 @@ class VoiceNotesApp:
 
     def _play_audio(self):
         if self.current_item and self.current_item.exists():
-            subprocess.Popen(["aplay", str(self.current_item)])
+            if IS_WINDOWS:
+                os.startfile(str(self.current_item))
+            else:
+                subprocess.Popen(["aplay", str(self.current_item)])
 
     def _copy_text(self):
         if not self.current_item:
             return
         text = self.text_area.get(1.0, tk.END).strip()
-        subprocess.run(["xclip", "-selection", "clipboard"],
-                       input=text.encode("utf-8"))
+        self.root.clipboard_clear()
+        self.root.clipboard_append(text)
+        self.root.update()
         self.status_var.set("Testo copiato!")
         self.root.after(2000, lambda: self.status_var.set("Pronto"))
 
@@ -288,7 +300,7 @@ class VoiceNotesApp:
             subject = "Trascrizione VoiceNotes"
         body = urllib.parse.quote(text)
         subj = urllib.parse.quote(subject)
-        subprocess.Popen(["xdg-open", f"mailto:?subject={subj}&body={body}"])
+        webbrowser.open(f"mailto:?subject={subj}&body={body}")
 
     def _delete(self):
         if not self.current_item:
